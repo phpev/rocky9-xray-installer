@@ -136,6 +136,23 @@ fi
 
 systemctl enable xray.service
 
+if systemctl is-active --quiet firewalld.service; then
+  command -v firewall-cmd >/dev/null || die "firewall-cmd is not available."
+  firewall_zone="${FIREWALL_ZONE:-$(firewall-cmd --get-default-zone)}"
+  firewall_rule="${PORT}/tcp"
+
+  firewall-cmd --zone="$firewall_zone" --query-port="$firewall_rule" >/dev/null ||
+    firewall-cmd --zone="$firewall_zone" --add-port="$firewall_rule"
+
+  firewall-cmd --permanent --zone="$firewall_zone" --query-port="$firewall_rule" >/dev/null ||
+    firewall-cmd --permanent --zone="$firewall_zone" --add-port="$firewall_rule"
+
+  printf 'firewalld: opened %s in zone %s (runtime and permanent).\n' \
+    "$firewall_rule" "$firewall_zone"
+else
+  printf 'Warning: firewalld is inactive; no firewall rule was added.\n' >&2
+fi
+
 cat > "$CLIENT" <<EOF
 proxies:
   - name: "VPS A - Public REALITY"
