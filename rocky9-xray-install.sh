@@ -115,14 +115,16 @@ if ! systemctl start xray.service; then
   die "Could not start xray.service."
 fi
 
+probe_ip="$LISTEN_IP"
+if [[ "$probe_ip" == 0.0.0.0 ]]; then
+  probe_ip=127.0.0.1
+fi
+
 ready=0
 for ((attempt = 0; attempt < 15; attempt++)); do
   if systemctl is-active --quiet xray.service &&
-     ss -H -ltn4 "sport = :$PORT" |
-       awk -v ip="$LISTEN_IP" -v port="$PORT" '
-         $4 == ip ":" port || (ip == "0.0.0.0" && $4 == "*:" port) { found=1 }
-         END { exit !found }
-       '; then
+     timeout 2s bash -c 'exec 3<>"/dev/tcp/$1/$2"' bash \
+       "$probe_ip" "$PORT" 2>/dev/null; then
     ready=1
     break
   fi
@@ -131,7 +133,7 @@ done
 
 if (( ! ready )); then
   show_logs
-  die "Xray is not listening on $LISTEN_IP:$PORT."
+  die "Xray did not accept an IPv4 TCP connection at $probe_ip:$PORT (configured listen address: $LISTEN_IP)."
 fi
 
 systemctl enable xray.service
